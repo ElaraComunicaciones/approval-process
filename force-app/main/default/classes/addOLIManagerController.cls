@@ -106,8 +106,34 @@ public with sharing class addOLIManagerController {
 		}
 
 		try {
-			insert olisToInsert;
-			results = new TransactionResults(JSON.serialize(olisToInsert));
+			if (!olisToInsert.isEmpty()) {
+				// 1. Validar el permiso de creación a nivel de Objeto (CRUD)
+				if (
+					!Schema.sObjectType.OpportunityItemConsent__c.isCreateable()
+				) {
+					throw new AuraHandledException(
+						'No tienes permisos suficientes para registrar productos de oportunidad.'
+					);
+				}
+
+				// 2. Limpiar campos para los que el usuario no tenga permisos de edición (FLS)
+				SObjectAccessDecision decision = Security.stripInaccessible(
+					AccessType.CREATABLE,
+					olisToInsert
+				);
+
+				// 3. Insertar la lista sanitizada por Salesforce
+				insert decision.getRecords();
+
+				// Actualizamos el resultado con los registros que realmente se procesaron
+				results = new TransactionResults(
+					JSON.serialize(decision.getRecords())
+				);
+			} else {
+				results = new TransactionResults(
+					JSON.serialize(new List<OpportunityItemConsent__c>())
+				);
+			}
 		} catch (DmlException e) {
 			CustomException exceptionLog = exceptionTransactionResult(e, olis);
 			results = new TransactionResults(exceptionLog);
