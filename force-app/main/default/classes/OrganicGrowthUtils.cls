@@ -2,13 +2,17 @@ public with sharing class OrganicGrowthUtils {
 	public OrganicGrowthUtils() {
 	}
 
-	//Generamos los tipos de sitio a partir de tipos de sitio clon
-	public static Map<id, TipoDeSitio__c> generateTipoSitio(
+	/**
+	 * Genera los registros de Tipo de Sitio a partir de los registros por aprobar.
+	 */
+	public static Map<Id, TipoDeSitio__c> generateTipoSitio(
 		List<TipoDeSitioPorAprobar__c> lTiposSitiosPorAprobar
 	) {
-		List<TipoDeSitio__c> lTiposDeSitios = new List<TipoDeSitio__c>();
+		Map<Id, TipoDeSitio__c> mapTiposDeSitio = new Map<Id, TipoDeSitio__c>();
 
-		Map<id, TipoDeSitio__c> mapTiposDeSitio = new Map<id, TipoDeSitio__c>();
+		if (lTiposSitiosPorAprobar == null) {
+			return mapTiposDeSitio;
+		}
 
 		for (
 			TipoDeSitioPorAprobar__c tiposSitioPorAprobar : lTiposSitiosPorAprobar
@@ -21,7 +25,11 @@ public with sharing class OrganicGrowthUtils {
 			tipoSitio.Esquema_comercial__c = tiposSitioPorAprobar.Esquema_comercial__c;
 			tipoSitio.Fase__c = tiposSitioPorAprobar.Fase__c;
 			tipoSitio.Tipo_de_Configuracion__c = tiposSitioPorAprobar.Tipo_de_Configuracion__c;
-			tipoSitio.NumeroDeExpedienteDeProyecto__c = tiposSitioPorAprobar.Proceso_de_aprobacion__r.Opportunity__c;
+
+			// Uso de Safe Navigation (?.) para evitar excepciones si la relación viene nula
+			tipoSitio.NumeroDeExpedienteDeProyecto__c = tiposSitioPorAprobar.Proceso_de_aprobacion__r
+				?.Opportunity__c;
+
 			tipoSitio.Tipo_Solicitud__c = tiposSitioPorAprobar.Tipo_de_solicitud__c;
 			tipoSitio.Categoria_Unidad_Negocio__c = tiposSitioPorAprobar.Categoria_Unidad_Negocio__c;
 			tipoSitio.Concepto_Categoria__c = tiposSitioPorAprobar.Concepto_Categoria__c;
@@ -44,30 +52,41 @@ public with sharing class OrganicGrowthUtils {
 			tipoSitio.Propietario_modem__c = tiposSitioPorAprobar.Propietario_modem__c;
 			tipoSitio.Propietario_transeiver__c = tiposSitioPorAprobar.Propietario_transceiver__c;
 
-			mapTiposDeSitio.put(tiposSitioPorAprobar.id, tipoSitio);
+			mapTiposDeSitio.put(tiposSitioPorAprobar.Id, tipoSitio);
 		}
 
 		return mapTiposDeSitio;
 	}
 
-	//Generamos las referencias elara a partir de referencias elara clon
-	public static Map<Id, RGU__C> generateRGUs(
-		Map<id, TipoDeSitio__c> mapTiposSitio,
+	/**
+	 * Genera las referencias elara (RGUs) a partir de los cambios por aprobar.
+	 */
+	public static Map<Id, RGU__c> generateRGUs(
+		Map<Id, TipoDeSitio__c> mapTiposSitio,
 		List<RGU_Change_to_approve__c> lRGUsToApprove
 	) {
-		Map<id, RGU__C> mapRGUS = new Map<id, RGU__C>();
+		Map<Id, RGU__c> mapRGUS = new Map<Id, RGU__c>();
+
+		if (lRGUsToApprove == null || mapTiposSitio == null) {
+			return mapRGUS;
+		}
 
 		for (RGU_Change_to_approve__c rguToApprove : lRGUsToApprove) {
+			if (
+				!mapTiposSitio.containsKey(
+					rguToApprove.Tipo_de_sitio_por_aprobar__c
+				)
+			) {
+				continue;
+			}
+
 			RGU__c rgu = new RGU__c();
 
-			ID tipoDeSitioId = mapTiposSitio.get(
-					rguToApprove.Tipo_de_sitio_por_aprobar__c
-				)
-				.id;
-			ID numeroEP = mapTiposSitio.get(
-					rguToApprove.Tipo_de_sitio_por_aprobar__c
-				)
-				.NumeroDeExpedienteDeProyecto__c;
+			TipoDeSitio__c sitioRelacionado = mapTiposSitio.get(
+				rguToApprove.Tipo_de_sitio_por_aprobar__c
+			);
+			Id tipoDeSitioId = sitioRelacionado.Id;
+			Id numeroEP = sitioRelacionado.NumeroDeExpedienteDeProyecto__c;
 
 			rgu.Referencia_Elara_Personalizada__c = rguToApprove.Referencia_Elara_Personalizada__c;
 			rgu.Nombre_de_sitio__c = rguToApprove.Nombre_de_sitio__c;
@@ -117,51 +136,63 @@ public with sharing class OrganicGrowthUtils {
 			rgu.LINEAS_MIGRADAS_ACTIVAS__c = rguToApprove.LINEAS_MIGRADAS_ACTIVAS__c;
 			rgu.OBSERVACIONES_TMX_RURAL__c = rguToApprove.OBSERVACIONES_TMX_RURAL__c;
 
-			mapRGUS.put(rguToApprove.id, rgu);
+			mapRGUS.put(rguToApprove.Id, rgu);
 		}
 
 		return mapRGUS;
 	}
 
+	/**
+	 * Genera las OLI (OpportunityLineItem) a partir de los consentimientos.
+	 */
 	public static Map<Id, OpportunityLineItem> generateOLI(
-		Map<Id, RGU__C> mapRGUS,
-		List<OpportunityItemConsent__c> lOpportunityItemConset
+		Map<Id, RGU__c> mapRGUS,
+		List<OpportunityItemConsent__c> lOpportunityItemConsent
 	) {
-		Map<id, OpportunityLineItem> mapOLIs = new Map<id, OpportunityLineItem>();
+		Map<Id, OpportunityLineItem> mapOLIs = new Map<Id, OpportunityLineItem>();
+
+		if (lOpportunityItemConsent == null || mapRGUS == null) {
+			return mapOLIs;
+		}
 
 		for (
-			OpportunityItemConsent__c opporunityItemConset : lOpportunityItemConset
+			OpportunityItemConsent__c opportunityItemConsent : lOpportunityItemConsent
 		) {
+			if (
+				!mapRGUS.containsKey(
+					opportunityItemConsent.Referencia_Elara_por_aprobar__c
+				)
+			) {
+				continue;
+			}
+
 			OpportunityLineItem opportunityLineItem = new OpportunityLineItem();
 
-			ID idRGU = mapRGUS.get(
-					opporunityItemConset.Referencia_Elara_por_aprobar__c
-				)
-				.id;
-			ID numeroEP = mapRGUS.get(
-					opporunityItemConset.Referencia_Elara_por_aprobar__c
-				)
-				.NumeroDeExpedienteDeProyecto__c;
+			RGU__c rguRelacionado = mapRGUS.get(
+				opportunityItemConsent.Referencia_Elara_por_aprobar__c
+			);
+			Id idRGU = rguRelacionado.Id;
+			Id numeroEP = rguRelacionado.NumeroDeExpedienteDeProyecto__c;
 
-			opportunityLineItem.PricebookEntryId = opporunityItemConset.PricebookEntryId__c;
-			opportunityLineItem.Quantity = opporunityItemConset.Quantity__c;
-			opportunityLineItem.Divisa_de_Cotizacion__c = opporunityItemConset.Divisa_de_Cotizacion__c;
-			opportunityLineItem.Forma_de_Cobro__c = opporunityItemConset.Forma_de_cobro__c;
-			opportunityLineItem.TipoDeCambioCotizado__c = opporunityItemConset.TipoDeCambioCotizado__c;
-			opportunityLineItem.Description = (opporunityItemConset.Description__c !=
+			opportunityLineItem.PricebookEntryId = opportunityItemConsent.PricebookEntryId__c;
+			opportunityLineItem.Quantity = opportunityItemConsent.Quantity__c;
+			opportunityLineItem.Divisa_de_Cotizacion__c = opportunityItemConsent.Divisa_de_Cotizacion__c;
+			opportunityLineItem.Forma_de_Cobro__c = opportunityItemConsent.Forma_de_cobro__c;
+			opportunityLineItem.TipoDeCambioCotizado__c = opportunityItemConsent.TipoDeCambioCotizado__c;
+			opportunityLineItem.Description = (opportunityItemConsent.Description__c !=
 				null)
-				? opporunityItemConset.Description__c.abbreviate(255)
+				? opportunityItemConsent.Description__c.abbreviate(255)
 				: null;
-			opportunityLineItem.UnitPrice = opporunityItemConset.UnitPrice__c;
-			opportunityLineItem.UnitPrice__c = opporunityItemConset.UnitPrice__c;
-			opportunityLineItem.Plazo__c = opporunityItemConset.Plazo__c;
-			opportunityLineItem.Fecha_Inicio_Ingreso__c = opporunityItemConset.Fecha_Inicio_de_Ingreso__c;
-			opportunityLineItem.Fecha_Fin_Ingreso__c = opporunityItemConset.Fecha_Fin_Ingreso__c;
+			opportunityLineItem.UnitPrice = opportunityItemConsent.UnitPrice__c;
+			opportunityLineItem.UnitPrice__c = opportunityItemConsent.UnitPrice__c;
+			opportunityLineItem.Plazo__c = opportunityItemConsent.Plazo__c;
+			opportunityLineItem.Fecha_Inicio_Ingreso__c = opportunityItemConsent.Fecha_Inicio_de_Ingreso__c;
+			opportunityLineItem.Fecha_Fin_Ingreso__c = opportunityItemConsent.Fecha_Fin_Ingreso__c;
 			opportunityLineItem.Referencia_Elara__c = idRGU;
-			opportunityLineItem.Tipo_Ingreso__c = opporunityItemConset.Tipo_de_ingreso__c;
+			opportunityLineItem.Tipo_Ingreso__c = opportunityItemConsent.Tipo_de_ingreso__c;
 			opportunityLineItem.OpportunityId = numeroEP;
 
-			mapOLIs.put(opporunityItemConset.id, opportunityLineItem);
+			mapOLIs.put(opportunityItemConsent.Id, opportunityLineItem);
 		}
 		return mapOLIs;
 	}
@@ -169,138 +200,111 @@ public with sharing class OrganicGrowthUtils {
 	public static List<TipoDeSitioPorAprobar__c> getTiposSitioPerApprovalProcess(
 		List<ApprovalProcess__c> lApprovalProcess
 	) {
-		//Obtenemos todos los campos de tipo de sitio por aprobar
 		SObjectType accountType = Schema.getGlobalDescribe()
 			.get('TipoDeSitioPorAprobar__c');
 		Map<String, Schema.SObjectField> mfields = accountType.getDescribe()
 			.fields.getMap();
 
-		String selectSentence = '';
-
-		for (String fieldName : mfields.keySet()) {
-			selectSentence += fieldName + ',';
-		}
-
-		selectSentence += 'Proceso_de_aprobacion__r.Opportunity__c,';
-
-		String whereSentence = '';
-
-		for (ApprovalProcess__c approvalProcess : lApprovalProcess) {
-			whereSentence += '\'' + approvalProcess.id + '\',';
-		}
-
-		//Hacemos select all de rgu, de los que se seleccionó para dar de baja el servicio
-		List<TipoDeSitioPorAprobar__c> lTiposSitioPorApprobar = Database.query(
-			'select ' +
-			selectSentence.Substring(0, selectSentence.length() - 1) +
-			' from TipoDeSitioPorAprobar__c where Proceso_de_aprobacion__c in (' +
-			whereSentence.Substring(0, whereSentence.length() - 1) +
-			')'
+		String selectSentence = String.join(
+			new List<String>(mfields.keySet()),
+			','
 		);
+		selectSentence += ',Proceso_de_aprobacion__r.Opportunity__c';
 
-		return lTiposSitioPorApprobar;
+		Set<Id> apIds = new Set<Id>();
+		for (ApprovalProcess__c ap : lApprovalProcess) {
+			apIds.add(ap.Id);
+		}
+
+		String query =
+			'SELECT ' +
+			String.escapeSingleQuotes(selectSentence) +
+			' FROM TipoDeSitioPorAprobar__c' +
+			' WHERE Proceso_de_aprobacion__c IN :apIds';
+
+		return (List<TipoDeSitioPorAprobar__c>) Database.query(query);
 	}
 
 	public static List<RGU_Change_to_approve__c> getRGUsPerTipoSitioPorAprobar(
 		List<TipoDeSitioPorAprobar__c> lTipoSitios
 	) {
-		//Obtenemos todos los campos de Referencia Elara
 		SObjectType accountType = Schema.getGlobalDescribe()
 			.get('RGU_Change_to_approve__c');
 		Map<String, Schema.SObjectField> mfields = accountType.getDescribe()
 			.fields.getMap();
 
-		String selectSentence = '';
-
-		for (String fieldName : mfields.keySet()) {
-			selectSentence += fieldName + ',';
-		}
-
-		String whereSentence = '';
-
-		for (TipoDeSitioPorAprobar__c tipoSitio : lTipoSitios) {
-			whereSentence += '\'' + tipoSitio.id + '\',';
-		}
-
-		//Hacemos select all de rgu, de los que se seleccionó para dar de baja el servicio
-		List<RGU_Change_to_approve__c> lRGUs = Database.query(
-			'select ' +
-			selectSentence.Substring(0, selectSentence.length() - 1) +
-			' from RGU_Change_to_approve__c where Tipo_de_sitio_por_aprobar__c in (' +
-			whereSentence.Substring(0, whereSentence.length() - 1) +
-			')'
+		String selectSentence = String.join(
+			new List<String>(mfields.keySet()),
+			','
 		);
 
-		return lRGUs;
+		Set<Id> tipoSitioIds = new Set<Id>();
+		for (TipoDeSitioPorAprobar__c tipoSitio : lTipoSitios) {
+			tipoSitioIds.add(tipoSitio.Id);
+		}
+
+		String query =
+			'SELECT ' +
+			String.escapeSingleQuotes(selectSentence) +
+			' FROM RGU_Change_to_approve__c' +
+			' WHERE Tipo_de_sitio_por_aprobar__c IN :tipoSitioIds';
+
+		return (List<RGU_Change_to_approve__c>) Database.query(query);
 	}
 
 	public static List<OpportunityItemConsent__c> getOlisPerRGUs(
 		List<RGU_Change_to_approve__c> lRGUs
 	) {
-		//Obtenemos todos los campos de Referencia Elara
 		SObjectType accountType = Schema.getGlobalDescribe()
 			.get('OpportunityItemConsent__c');
 		Map<String, Schema.SObjectField> mfields = accountType.getDescribe()
 			.fields.getMap();
 
-		String selectSentence = '';
-
-		for (String fieldName : mfields.keySet()) {
-			selectSentence += fieldName + ',';
-		}
-
-		selectSentence += 'Proceso_de_aprobacion__r.Fecha_Inicio_Pactada__c,Proceso_de_aprobacion__r.Fecha_final_pactada__c,';
-
-		String whereSentence = '';
-
-		for (RGU_Change_to_approve__c rgu : lRGUs) {
-			whereSentence += '\'' + rgu.id + '\',';
-		}
-
-		//Hacemos select all de rgu, de los que se seleccionó para dar de baja el servicio
-		List<OpportunityItemConsent__c> lOlis = Database.query(
-			'select ' +
-			selectSentence.Substring(0, selectSentence.length() - 1) +
-			' from OpportunityItemConsent__c where Referencia_Elara_por_aprobar__c in (' +
-			whereSentence.Substring(0, whereSentence.length() - 1) +
-			')'
+		String selectSentence = String.join(
+			new List<String>(mfields.keySet()),
+			','
 		);
+		selectSentence += ',Proceso_de_aprobacion__r.Fecha_Inicio_Pactada__c,Proceso_de_aprobacion__r.Fecha_final_pactada__c';
 
-		return lOlis;
+		Set<Id> rgusIds = new Set<Id>();
+		for (RGU_Change_to_approve__c rgu : lRGUs) {
+			rgusIds.add(rgu.Id);
+		}
+
+		String query =
+			'SELECT ' +
+			String.escapeSingleQuotes(selectSentence) +
+			' FROM OpportunityItemConsent__c' +
+			' WHERE Referencia_Elara_por_aprobar__c IN :rgusIds';
+
+		return Database.query(query);
 	}
 
 	public static List<OpportunityItemConsent__c> getOlisPerApprovalProcess(
 		List<ApprovalProcess__c> lApprovalProcess
 	) {
-		//Obtenemos todos los campos de Referencia Elara
 		SObjectType accountType = Schema.getGlobalDescribe()
 			.get('OpportunityItemConsent__c');
 		Map<String, Schema.SObjectField> mfields = accountType.getDescribe()
 			.fields.getMap();
 
-		String selectSentence = '';
-
-		for (String fieldName : mfields.keySet()) {
-			selectSentence += fieldName + ',';
-		}
-
-		selectSentence += 'Proceso_de_aprobacion__r.Fecha_Inicio_Pactada__c,Proceso_de_aprobacion__r.Fecha_final_pactada__c,Proceso_de_aprobacion__r.Vigencia_del_servicio__c,';
-
-		String whereSentence = '';
-
-		for (ApprovalProcess__c approvalProcess : lApprovalProcess) {
-			whereSentence += '\'' + approvalProcess.id + '\',';
-		}
-
-		//Hacemos select all de rgu, de los que se seleccionó para dar de baja el servicio
-		List<OpportunityItemConsent__c> lOlis = Database.query(
-			'select ' +
-			selectSentence.Substring(0, selectSentence.length() - 1) +
-			' from OpportunityItemConsent__c where Proceso_de_aprobacion__c in (' +
-			whereSentence.Substring(0, whereSentence.length() - 1) +
-			')'
+		String selectSentence = String.join(
+			new List<String>(mfields.keySet()),
+			','
 		);
+		selectSentence += ',Proceso_de_aprobacion__r.Fecha_Inicio_Pactada__c,Proceso_de_aprobacion__r.Fecha_final_pactada__c,Proceso_de_aprobacion__r.Vigencia_del_servicio__c';
 
-		return lOlis;
+		Set<Id> apIds = new Set<Id>();
+		for (ApprovalProcess__c ap : lApprovalProcess) {
+			apIds.add(ap.Id);
+		}
+
+		String query =
+			'SELECT ' +
+			String.escapeSingleQuotes(selectSentence) +
+			' FROM OpportunityItemConsent__c' +
+			' WHERE Proceso_de_aprobacion__c IN :apIds';
+
+		return Database.query(query);
 	}
 }

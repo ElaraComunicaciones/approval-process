@@ -10,9 +10,7 @@ public with sharing class addOLIManagerController {
 			' Divisa_de_Cotizacion__c,Forma_de_Cobro__c,TipoDeCambioCotizado__c, Partida_Ventas_MXN__c, ' +
 			' Partida_Ventas_USD__c, Description__c, UnitPrice__c, Plazo__c,Fecha_Inicio_de_Ingreso__c, ' +
 			' Fecha_Fin_Ingreso__c, Tipo_de_ingreso__c  from Productos_de_oportunidad_por_aprobar__r) ' +
-			' from ApprovalProcess__c where id = \'' +
-			recordId +
-			'\'';
+			' from ApprovalProcess__c where id = :recordId';
 
 		List<SObject> records = Database.query(dynamicQuery);
 
