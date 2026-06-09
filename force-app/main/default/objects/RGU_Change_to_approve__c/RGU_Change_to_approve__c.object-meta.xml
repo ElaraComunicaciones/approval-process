@@ -155,6 +155,7 @@
     <enableSearch>true</enableSearch>
     <enableSharing>true</enableSharing>
     <enableStreamingApi>true</enableStreamingApi>
+    <externalSharingModel>ControlledByParent</externalSharingModel>
     <label>Referencia Elara por aprobar</label>
     <nameField>
         <displayFormat>RGUC-{0000000}</displayFormat>

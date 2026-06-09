@@ -9,10 +9,5 @@
     <columns>Fecha_de_aprobacion__c</columns>
     <columns>OWNER.FIRST_NAME</columns>
     <filterScope>Everything</filterScope>
-    <filters>
-        <field>Opportunity__c</field>
-        <operation>equals</operation>
-        <value>CEPNTR0004877</value>
-    </filters>
     <label>Todos</label>
 </ListView>
